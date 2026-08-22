@@ -3,8 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import {
   ActionRowBuilder,
   ButtonBuilder,
-  ButtonStyle,
-  EmbedBuilder,
   GuildMember,
   ModalBuilder,
   TextInputBuilder,
@@ -15,6 +13,7 @@ import type { ButtonContext, ModalContext, SlashCommandContext } from 'necord';
 import { Button, Context, Modal, SlashCommand } from 'necord';
 import { RedisService } from '../../redis/redis.service';
 import { SyncService } from '../../sync/sync.service';
+import { DiscordEmbedConfigService } from '../discord-embed-config.service';
 
 @Injectable()
 export class SetupSyncCommand {
@@ -24,6 +23,7 @@ export class SetupSyncCommand {
     private readonly syncService: SyncService,
     private readonly redisService: RedisService,
     private readonly config: ConfigService,
+    private readonly embedConfig: DiscordEmbedConfigService,
   ) {}
 
   @SlashCommand({
@@ -32,24 +32,17 @@ export class SetupSyncCommand {
     defaultMemberPermissions: ['Administrator'],
   })
   async onSetupSync(@Context() [interaction]: SlashCommandContext) {
-    const embed = new EmbedBuilder()
-      .setTitle('🔗 เชื่อมต่อบัญชี Minecraft')
-      .setDescription(
-        'กดปุ่มด้านล่างและกรอกรหัสยืนยันที่ได้จากการพิมพ์ `/sync` ในเกม\n\n' +
-          '**วิธีใช้:**\n' +
-          '1. พิมพ์ `/sync` ในเซิร์ฟเวอร์ Minecraft\n' +
-          '2. รับรหัส 5 ตัวอักษร\n' +
-          '3. กดปุ่ม **เชื่อมต่อบัญชี** ด้านล่าง\n' +
-          '4. กรอกรหัสที่ได้รับ',
-      )
-      .setColor(0x5865f2)
-      .setFooter({ text: 'minedream Discord Sync' });
+    const embed = this.embedConfig.createSetupEmbed();
+    const buttonConfig = this.embedConfig.getSetupButtonConfig();
 
     const button = new ButtonBuilder()
       .setCustomId('sync_button')
-      .setLabel('เชื่อมต่อบัญชี')
-      .setStyle(ButtonStyle.Primary)
-      .setEmoji('🔗');
+      .setLabel(buttonConfig.label)
+      .setStyle(buttonConfig.style);
+
+    if (buttonConfig.emoji) {
+      button.setEmoji(buttonConfig.emoji);
+    }
 
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(button);
 
@@ -58,17 +51,18 @@ export class SetupSyncCommand {
 
   @Button('sync_button')
   async onSyncButton(@Context() [interaction]: ButtonContext) {
+    const modalConfig = this.embedConfig.getModalConfig();
     const modal = new ModalBuilder()
       .setCustomId('sync_modal')
-      .setTitle('กรอกรหัสยืนยัน');
+      .setTitle(modalConfig.title);
 
     const codeInput = new TextInputBuilder()
       .setCustomId('sync_code')
-      .setLabel('รหัสยืนยัน (จาก /sync ในเกม)')
+      .setLabel(modalConfig.inputLabel)
       .setStyle(TextInputStyle.Short)
-      .setMinLength(5)
-      .setMaxLength(5)
-      .setPlaceholder('เช่น A7X9Q')
+      .setMinLength(modalConfig.minLength)
+      .setMaxLength(modalConfig.maxLength)
+      .setPlaceholder(modalConfig.inputPlaceholder)
       .setRequired(true);
 
     modal.addComponents(
@@ -96,27 +90,28 @@ export class SetupSyncCommand {
         await this.applyDiscordActions(member, result.minecraftName);
       }
 
+      const discordProfilePayload = this.createDiscordProfilePayload(
+        interaction.user,
+        member,
+      );
+
       await this.redisService.publishSyncSuccess({
         minecraftUuid: result.minecraftUuid,
         minecraftName: result.minecraftName,
         discordId: result.discordId,
-        ...this.createDiscordProfilePayload(interaction.user, member),
+        ...discordProfilePayload,
       });
 
       if (member && this.isBoostRewardEnabled()) {
         await this.handleBoostRewardAfterSync(member, result);
       }
 
-      const successEmbed = new EmbedBuilder()
-        .setTitle('✅ เชื่อมต่อบัญชีสำเร็จ!')
-        .setDescription(
-          `บัญชี Minecraft \`${result.minecraftName}\` ถูกเชื่อมต่อกับ Discord ของคุณแล้ว`,
-        )
-        .setColor(0x57f287)
-        .setThumbnail(
-          `https://mineskin.eu/helm/${result.minecraftName}/100.png`,
-        )
-        .setFooter({ text: 'minedream Discord Sync' });
+      const successEmbed = this.embedConfig.createSuccessEmbed({
+        minecraftUuid: result.minecraftUuid,
+        minecraftName: result.minecraftName,
+        discordId: result.discordId,
+        ...discordProfilePayload,
+      });
 
       await interaction.editReply({ embeds: [successEmbed] });
 
@@ -126,10 +121,10 @@ export class SetupSyncCommand {
     } catch (error) {
       const message =
         error?.status === 404
-          ? '❌ รหัสไม่ถูกต้องหรือหมดอายุแล้ว กรุณาพิมพ์ `/sync` ในเกมอีกครั้ง'
+          ? this.embedConfig.getMessage('invalidCode')
           : error?.status === 401
-            ? '⚠️ บัญชีนี้ถูกเชื่อมต่อไปแล้ว'
-            : '❌ เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง';
+            ? this.embedConfig.getMessage('alreadySynced')
+            : this.embedConfig.getMessage('genericError');
 
       await interaction.editReply({ content: message });
     }
@@ -167,10 +162,7 @@ export class SetupSyncCommand {
     }
   }
 
-  private createDiscordProfilePayload(
-    user: User,
-    member?: GuildMember,
-  ) {
+  private createDiscordProfilePayload(user: User, member?: GuildMember) {
     const discordDisplayName =
       user.globalName ?? member?.displayName ?? user.username;
 
@@ -195,7 +187,9 @@ export class SetupSyncCommand {
       return;
     }
 
-    const boostRewardRoleId = this.config.get<string>('DISCORD_BOOST_REWARD_ROLE_ID');
+    const boostRewardRoleId = this.config.get<string>(
+      'DISCORD_BOOST_REWARD_ROLE_ID',
+    );
     if (boostRewardRoleId) {
       await member.roles.add(boostRewardRoleId).catch((err) =>
         this.logger.warn(`Cannot add boost reward role: ${err.message}`),

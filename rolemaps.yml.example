@@ -1,24 +1,37 @@
 roles:
   - key: vip
+    server: smp
     series: default
     weight: 10
     minecraftGroup: vip
     discordRoleId: "123456789012345678"
 
   - key: diamond
+    server: smp
     series: default
     weight: 20
     minecraftGroup: diamond
     discordRoleId: "223456789012345678"
 
   - key: platinum
+    server: smp
     series: default
     weight: 30
     minecraftGroup: platinum
     discordRoleId: "323456789012345678"
 
   - key: dreamplus
+    server: smp
     series: special
     weight: 100
     minecraftGroup: dreamplus
     discordRoleId: "423456789012345678"
+
+  # The same Minecraft group name can map to a different Discord role
+  # when it comes from another server_id.
+  - key: vip
+    server: skyblock
+    series: default
+    weight: 10
+    minecraftGroup: vip
+    discordRoleId: "523456789012345678"

@@ -1,10 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import YAML from 'yaml';
 
 export interface RankSyncMapping {
+  serverId: string;
   key: string;
   series: string;
   weight: number;
@@ -35,6 +36,8 @@ export interface ResolvedRankSync {
 }
 
 interface RawRankSyncMapping {
+  server?: unknown;
+  serverId?: unknown;
   key?: unknown;
   series?: unknown;
   weight?: unknown;
@@ -50,8 +53,11 @@ export class RankSyncConfigService {
 
   constructor(private readonly configService: ConfigService) {}
 
-  resolve(groups: string[]): ResolvedRankSync {
-    const mappings = this.getMappings();
+  resolve(serverId: string, groups: string[]): ResolvedRankSync {
+    const normalizedServerId = this.normalizeServerId(serverId);
+    const mappings = this.getMappings().filter(
+      (mapping) => mapping.serverId === normalizedServerId,
+    );
     const normalizedGroups = new Set(
       groups
         .map((group) => this.normalize(group))
@@ -66,15 +72,15 @@ export class RankSyncConfigService {
       )
       .sort((left, right) => right.weight - left.weight);
 
-    const seriesMap = new Map<string, RankSyncMapping[]>();
-    for (const mapping of matched) {
-      const items = seriesMap.get(mapping.series) ?? [];
-      items.push(mapping);
-      seriesMap.set(mapping.series, items);
-    }
+    const configuredSeries = Array.from(
+      new Set(mappings.map((mapping) => mapping.series)),
+    );
 
-    const resolvedSeries = Array.from(seriesMap.entries())
-      .map(([series, seriesMatched]) => {
+    const resolvedSeries = configuredSeries
+      .map((series) => {
+        const seriesMatched = matched.filter(
+          (mapping) => mapping.series === series,
+        );
         const selected = seriesMatched[0] ?? null;
         const configuredDiscordRoleIds = mappings
           .filter((mapping) => mapping.series === series)
@@ -159,7 +165,26 @@ export class RankSyncConfigService {
     }
   }
 
+  normalizeServerId(value: unknown): string {
+    const normalized = this.normalize(this.toStringValue(value) || 'default');
+    if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(normalized)) {
+      throw new BadRequestException(
+        'serverId must contain 1-32 lowercase letters, numbers, underscores, or hyphens',
+      );
+    }
+    return normalized;
+  }
+
   private toMapping(input: RawRankSyncMapping): RankSyncMapping | null {
+    let serverId: string;
+    try {
+      serverId = this.normalizeServerId(input.serverId ?? input.server);
+    } catch (error) {
+      this.logger.warn(
+        `Ignoring rank mapping with invalid server: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+      return null;
+    }
     const key = this.toStringValue(input.key);
     const series = this.normalize(
       this.toStringValue(input.series) || 'default',
@@ -183,6 +208,7 @@ export class RankSyncConfigService {
     const discordRoleId = this.toStringValue(input.discordRoleId);
 
     return {
+      serverId,
       key,
       series,
       weight,

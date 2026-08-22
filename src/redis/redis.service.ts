@@ -77,6 +77,7 @@ export class RedisService implements OnModuleInit {
   }
 
   async publishRankSync(payload: {
+    serverId: string;
     minecraftUuid: string;
     minecraftName: string | null;
     discordId: string | null;
@@ -107,7 +108,7 @@ export class RedisService implements OnModuleInit {
     );
 
     this.logger.log(
-      `Published rank sync for ${payload.minecraftName ?? payload.minecraftUuid} to ${channel}`,
+      `Published rank sync for ${payload.minecraftName ?? payload.minecraftUuid} on ${payload.serverId} to ${channel}`,
     );
   }
 

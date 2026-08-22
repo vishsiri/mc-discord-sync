@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://siamtale.local/schemas/discord-embeds.schema.json",
+  "title": "SiamTale Discord Embed Configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "brand": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "color": { "$ref": "#/$defs/color" },
+        "footerText": { "type": "string", "maxLength": 2048 },
+        "footerIconUrl": { "$ref": "#/$defs/url" }
+      }
+    },
+    "setup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "embed": { "$ref": "#/$defs/embed" },
+        "button": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "emoji": { "type": "string" },
+            "style": {
+              "type": "string",
+              "enum": ["primary", "secondary", "success", "danger"]
+            }
+          }
+        },
+        "modal": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": { "type": "string", "minLength": 1, "maxLength": 45 },
+            "inputLabel": { "type": "string", "minLength": 1, "maxLength": 45 },
+            "inputPlaceholder": { "type": "string", "maxLength": 100 },
+            "minLength": { "type": "integer", "minimum": 1, "maximum": 4000 },
+            "maxLength": { "type": "integer", "minimum": 1, "maximum": 4000 }
+          }
+        }
+      }
+    },
+    "success": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "embed": { "$ref": "#/$defs/embed" }
+      }
+    },
+    "whois": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "syncedColor": { "$ref": "#/$defs/color" },
+        "unsyncedColor": { "$ref": "#/$defs/color" },
+        "embed": { "$ref": "#/$defs/embed" },
+        "fields": {
+          "type": "array",
+          "maxItems": 25,
+          "items": { "$ref": "#/$defs/field" }
+        }
+      }
+    },
+    "messages": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "invalidCode": { "type": "string" },
+        "alreadySynced": { "type": "string" },
+        "genericError": { "type": "string" },
+        "whoisMissingInput": { "type": "string" },
+        "whoisNotFound": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "color": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^(#|0x)?[0-9a-fA-F]{6}$"
+        },
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777215
+        }
+      ]
+    },
+    "url": {
+      "type": "string"
+    },
+    "author": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "iconUrl": { "$ref": "#/$defs/url" },
+        "url": { "$ref": "#/$defs/url" }
+      }
+    },
+    "footer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "iconUrl": { "$ref": "#/$defs/url" }
+      }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "value"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "value": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "inline": { "type": "boolean" }
+      }
+    },
+    "embed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "maxLength": 256 },
+        "description": { "type": "string", "maxLength": 4096 },
+        "color": { "$ref": "#/$defs/color" },
+        "url": { "$ref": "#/$defs/url" },
+        "author": { "$ref": "#/$defs/author" },
+        "thumbnail": { "$ref": "#/$defs/url" },
+        "image": { "$ref": "#/$defs/url" },
+        "footer": { "$ref": "#/$defs/footer" },
+        "timestamp": { "type": "boolean" },
+        "fields": {
+          "type": "array",
+          "maxItems": 25,
+          "items": { "$ref": "#/$defs/field" }
+        }
+      }
+    }
+  }
+}

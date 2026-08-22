@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { EmbedBuilder, User } from 'discord.js';
+import { User } from 'discord.js';
 import type { SlashCommandContext } from 'necord';
 import { Context, Options, SlashCommand, StringOption, UserOption } from 'necord';
 import { SyncService } from '../../sync/sync.service';
+import { DiscordEmbedConfigService } from '../discord-embed-config.service';
 
 class WhoisOptions {
   @UserOption({
@@ -22,7 +23,10 @@ class WhoisOptions {
 
 @Injectable()
 export class WhoisCommand {
-  constructor(private readonly syncService: SyncService) {}
+  constructor(
+    private readonly syncService: SyncService,
+    private readonly embedConfig: DiscordEmbedConfigService,
+  ) {}
 
   @SlashCommand({
     name: 'whois',
@@ -35,7 +39,7 @@ export class WhoisCommand {
   ) {
     if (!discord && !minecraft) {
       await interaction.reply({
-        content: '❌ กรุณาระบุ Discord User หรือ Minecraft Name อย่างน้อย 1 อย่าง',
+        content: this.embedConfig.getMessage('whoisMissingInput'),
         ephemeral: true,
       });
       return;
@@ -48,42 +52,20 @@ export class WhoisCommand {
       : await this.syncService.findByMinecraftName(minecraft!);
 
     if (!record) {
-      await interaction.editReply({ content: '❌ ไม่พบข้อมูลผู้เล่นในระบบ' });
+      await interaction.editReply({
+        content: this.embedConfig.getMessage('whoisNotFound'),
+      });
       return;
     }
 
-    const embed = new EmbedBuilder()
-      .setTitle('🔍 ข้อมูล Sync')
-      .setColor(record.isSynced ? 0x57f287 : 0xed4245)
-      .setThumbnail(
-        `https://mineskin.eu/helm/${record.minecraftName}/100.png`,
-      )
-      .addFields(
-        {
-          name: '🎮 Minecraft',
-          value: `\`${record.minecraftName}\`\n\`${record.minecraftUuid}\``,
-          inline: true,
-        },
-        {
-          name: '💬 Discord',
-          value: record.discordId ? `<@${record.discordId}>` : '—',
-          inline: true,
-        },
-        {
-          name: '✅ สถานะ',
-          value: record.isSynced ? 'เชื่อมต่อแล้ว' : 'ยังไม่ได้เชื่อมต่อ',
-          inline: true,
-        },
-        {
-          name: '📅 วันที่ Sync',
-          value: record.syncDate
-            ? `<t:${Math.floor(record.syncDate.getTime() / 1000)}:f>`
-            : '—',
-          inline: true,
-        },
-      )
-      .setFooter({ text: `ID: ${record.id}` })
-      .setTimestamp();
+    const embed = this.embedConfig.createWhoisEmbed({
+      id: record.id,
+      minecraftName: record.minecraftName,
+      minecraftUuid: record.minecraftUuid,
+      discordId: record.discordId,
+      isSynced: record.isSynced,
+      syncDate: record.syncDate,
+    });
 
     await interaction.editReply({ embeds: [embed] });
   }

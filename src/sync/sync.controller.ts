@@ -13,6 +13,7 @@ import { ConfigService } from '@nestjs/config';
 import { ModuleRef } from '@nestjs/core';
 import { Client, User } from 'discord.js';
 import { DiscordRankSyncService } from '../discord/discord-rank-sync.service';
+import { DiscordUnsyncService } from '../discord/discord-unsync.service';
 import { RedisService } from '../redis/redis.service';
 import { BulkUpdateRankSyncDto } from './dto/bulk-update-rank-sync.dto';
 import { GenerateSyncDto } from './dto/generate-sync.dto';
@@ -95,7 +96,31 @@ export class SyncController {
     this.validateSecretKey(secretKey);
     const result = await this.syncService.unsyncByMinecraftUuid(uuid);
     await this.redisService.publishUnsync(result);
-    return { success: true };
+    const discordCleanup = await this.cleanupDiscordAccount(result.discordId);
+    return {
+      success: true,
+      minecraftUuid: result.minecraftUuid,
+      minecraftName: result.minecraftName,
+      discordCleanup,
+    };
+  }
+
+  @Delete('admin/unlink/:identifier')
+  async adminUnlink(
+    @Headers('x-secret-key') secretKey: string,
+    @Param('identifier') identifier: string,
+  ) {
+    this.validateSecretKey(secretKey);
+    const result =
+      await this.syncService.unsyncByMinecraftIdentifier(identifier);
+    await this.redisService.publishUnsync(result);
+    const discordCleanup = await this.cleanupDiscordAccount(result.discordId);
+    return {
+      success: true,
+      minecraftUuid: result.minecraftUuid,
+      minecraftName: result.minecraftName,
+      discordCleanup,
+    };
   }
 
   private validateSecretKey(key: string) {
@@ -120,6 +145,28 @@ export class SyncController {
     } catch {
       return null;
     }
+  }
+
+  private getDiscordUnsyncService(): DiscordUnsyncService | null {
+    try {
+      return this.moduleRef.get(DiscordUnsyncService, { strict: false });
+    } catch {
+      return null;
+    }
+  }
+
+  private async cleanupDiscordAccount(discordId: string | null) {
+    if (!discordId) {
+      return { attempted: false, memberFound: false, failedActions: [] };
+    }
+
+    const service = this.getDiscordUnsyncService();
+    if (!service) {
+      return { attempted: false, memberFound: false, failedActions: [] };
+    }
+
+    const result = await service.cleanupLinkedMember(discordId);
+    return { attempted: true, ...result };
   }
 
   private async resolveDiscordProfile(discordId: string) {
@@ -171,10 +218,14 @@ export class SyncController {
   }
 
   private async processRankSync(dto: UpdateRankSyncDto) {
+    const serverId = this.rankSyncConfigService.normalizeServerId(dto.serverId);
     const record = await this.syncService.findByMinecraftUuid(
       dto.minecraftUuid,
     );
-    const resolution = this.rankSyncConfigService.resolve(dto.groups ?? []);
+    const resolution = this.rankSyncConfigService.resolve(
+      serverId,
+      dto.groups ?? [],
+    );
     const discordRankSyncService = this.getDiscordRankSyncService();
 
     let discordApplied = false;
@@ -182,11 +233,13 @@ export class SyncController {
     if (record?.isSynced && record.discordId && discordRankSyncService) {
       discordApplied = await discordRankSyncService.syncMemberRoles(
         record.discordId,
+        serverId,
         resolution.series,
       );
     }
 
     await this.redisService.publishRankSync({
+      serverId,
       minecraftUuid: dto.minecraftUuid,
       minecraftName: record?.minecraftName ?? dto.minecraftName ?? null,
       discordId: record?.discordId ?? null,
@@ -213,6 +266,7 @@ export class SyncController {
     });
 
     return {
+      serverId,
       minecraftUuid: dto.minecraftUuid,
       isSynced: record?.isSynced ?? false,
       discordApplied,

@@ -1,0 +1,8 @@
+{
+  "yaml.schemas": {
+    "./discord-embeds.schema.json": [
+      "discord-embeds.yml",
+      "discord-embeds.yml.example"
+    ]
+  }
+}

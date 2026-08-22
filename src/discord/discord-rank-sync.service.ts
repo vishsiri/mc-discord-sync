@@ -18,6 +18,7 @@ export class DiscordRankSyncService {
 
   async syncMemberRoles(
     discordId: string,
+    serverId: string,
     resolvedSeries: ResolvedRankSeries[],
   ): Promise<boolean> {
     if (this.configService.get<string>('ENABLE_ROLE_SYNC', 'true') !== 'true') {
@@ -55,17 +56,21 @@ export class DiscordRankSyncService {
       return false;
     }
 
-    await this.applyRankRoles(member, resolvedSeries);
+    await this.applyRankRoles(member, serverId, resolvedSeries);
     return true;
   }
 
   private async applyRankRoles(
     member: GuildMember,
+    serverId: string,
     resolvedSeries: ResolvedRankSeries[],
   ) {
     const allSeries = new Map<string, string[]>();
 
     for (const mapping of this.rankSyncConfigService.getMappings()) {
+      if (mapping.serverId !== serverId) {
+        continue;
+      }
       const items = allSeries.get(mapping.series) ?? [];
       if (mapping.discordRoleId) {
         items.push(mapping.discordRoleId);

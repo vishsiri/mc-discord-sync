@@ -57,9 +57,84 @@ Published payloads to `REDIS_BOOST_CHANNEL`:
 
 `type` will be `boost_start` or `boost_end`.
 
+## Admin Unsync
+
+Discord administrators with the `Manage Server` permission can run `/unsync`
+and provide exactly one of these options:
+
+- `discord`: the linked Discord member
+- `minecraft`: the linked Minecraft name or UUID
+
+Admin unsync clears the database link, publishes the Redis unsync event, removes
+the configured synced/rank/boost roles, restores `DISCORD_REMOVE_ROLE_ID`, and
+resets the bot-managed nickname when `RESET_NICKNAME_ON_UNSYNC=true`.
+
+Minecraft plugins use the authenticated endpoint:
+
+```text
+DELETE /api/sync/admin/unlink/:minecraftNameOrUuid
+```
+
+## Discord Embed UI Configuration
+
+The bot can load `/setupsync`, sync success, `/whois`, button, modal, and error message text from a YAML file.
+
+Environment variables:
+
+- `DISCORD_EMBEDS_FILE=discord-embeds.yml` path to the YAML embed config file. Copy `discord-embeds.yml.example` to `discord-embeds.yml` to start.
+- `DISCORD_EMBED_COLOR=#5865F2` default embed color.
+- `DISCORD_EMBED_FOOTER_TEXT=minedream Discord Sync` default footer text.
+- `SYNC_SETUP_EMBED_TITLE`, `SYNC_SETUP_EMBED_DESCRIPTION`, `SYNC_SETUP_BUTTON_LABEL`, `SYNC_SETUP_BUTTON_EMOJI`, `SYNC_SETUP_BUTTON_STYLE`, `SYNC_MODAL_TITLE`, `SYNC_MODAL_INPUT_LABEL`, `SYNC_MODAL_INPUT_PLACEHOLDER`, `SYNC_SUCCESS_EMBED_TITLE`, and `SYNC_SUCCESS_EMBED_DESCRIPTION` are optional quick overrides.
+
+Supported YAML embed options include `title`, `description`, `color`, `url`, `author`, `thumbnail`, `image`, `footer`, `timestamp`, and `fields`.
+
+Common placeholders:
+
+- `{minecraftName}`, `{minecraftUuid}`, `{minecraftHeadUrl}`
+- `{discordId}`, `{discordMention}`, `{discordUsername}`, `{discordDisplayName}`, `{discordAvatarUrl}`, `{discordProfileUrl}`
+- `/whois` also supports `{id}`, `{syncStatus}`, and `{syncDate}`
+
+Example:
+
+```yml
+brand:
+  color: "#5865F2"
+  footerText: "minedream Discord Sync"
+
+setup:
+  embed:
+    title: "Link your Minecraft account"
+    description: "Run `/sync` in game, then press the button below."
+    image: "https://example.com/sync-banner.png"
+    fields:
+      - name: "Step 1"
+        value: "Run `/sync` in Minecraft."
+        inline: true
+  button:
+    label: "Link account"
+    emoji: "🔗"
+    style: "primary"
+
+success:
+  embed:
+    title: "Linked!"
+    description: "`{minecraftName}` is now linked to {discordMention}."
+    thumbnail: "{minecraftHeadUrl}"
+```
+
+### Validate, reload, and preview embeds
+
+- `discord-embeds.schema.json` provides autocomplete and Discord limit validation in VS Code with the recommended YAML extension.
+- `/reloadembeds` validates and reloads the YAML without restarting the bot. It requires `Manage Server`.
+- Invalid YAML reports its line and column. Semantic errors report the config path and Discord limit.
+- Reload is transactional: if the new file is invalid, the bot keeps using the last valid config.
+- `/previewembed panel:<type>` renders Setup, Success, or Whois samples as an ephemeral response. It requires `Manage Server`.
+
+Copy `discord-embeds.yml.example` to the path configured by `DISCORD_EMBEDS_FILE`, edit it, run `/reloadembeds`, then use `/previewembed` before publishing `/setupsync`.
+
 ## Rank Sync Between Minecraft And Discord
 
-You can sync multiple Minecraft groups to Discord roles and keep only the highest-weight rank.
+You can sync multiple Minecraft groups to Discord roles and keep only the highest-weight rank per server and series.
 
 Environment variables:
 
@@ -73,24 +148,28 @@ Example `rolemaps.yml`:
 ```yml
 roles:
   - key: vip
+    server: smp
     series: default
     weight: 10
     minecraftGroup: vip
     discordRoleId: '123456789012345678'
 
   - key: diamond
+    server: smp
     series: default
     weight: 20
     minecraftGroup: diamond
     discordRoleId: '223456789012345678'
 
   - key: platinum
+    server: smp
     series: default
     weight: 30
     minecraftGroup: platinum
     discordRoleId: '323456789012345678'
 
   - key: dreamplus
+    server: smp
     series: special
     weight: 100
     minecraftGroup: dreamplus
@@ -98,13 +177,17 @@ roles:
 ```
 
 `minecraftGroups` is optional. Add it only if multiple LuckPerms group names should map to the same rank.
-`series` is optional too. If omitted, it defaults to `default`. Weight only competes within the same series.
+`server` is optional for backward compatibility and defaults to `default`. It must match the Minecraft plugin's `server_id`.
+`series` is optional too. If omitted, it defaults to `default`. Weight only competes within the same server and series.
+
+Each Minecraft server may reuse the same LuckPerms group names while mapping them to different Discord roles. Rank Redis events include `serverId`, and plugins ignore events belonging to another server.
 
 You can also still use `SYNC_ROLE_MAPPINGS` in `.env` if you want a single-file setup:
 
 ```json
 [
   {
+    "server": "smp",
     "key": "vip",
     "series": "default",
     "weight": 10,
@@ -112,6 +195,7 @@ You can also still use `SYNC_ROLE_MAPPINGS` in `.env` if you want a single-file 
     "discordRoleId": "123456789012345678"
   },
   {
+    "server": "smp",
     "key": "diamond",
     "series": "default",
     "weight": 20,
@@ -119,6 +203,7 @@ You can also still use `SYNC_ROLE_MAPPINGS` in `.env` if you want a single-file 
     "discordRoleId": "223456789012345678"
   },
   {
+    "server": "smp",
     "key": "platinum",
     "series": "default",
     "weight": 30,
@@ -126,6 +211,7 @@ You can also still use `SYNC_ROLE_MAPPINGS` in `.env` if you want a single-file 
     "discordRoleId": "323456789012345678"
   },
   {
+    "server": "smp",
     "key": "dreamplus",
     "series": "special",
     "weight": 100,
@@ -157,6 +243,7 @@ x-secret-key: your_secret_key_here
 content-type: application/json
 
 {
+  "serverId": "smp",
   "minecraftUuid": "00000000-0000-0000-0009-01fd1be232f4",
   "minecraftName": "KhunLeon",
   "groups": ["vip", "diamond"]
@@ -167,6 +254,7 @@ Example response:
 
 ```json
 {
+  "serverId": "smp",
   "isSynced": true,
   "discordApplied": true,
   "effectiveRank": {
@@ -185,6 +273,7 @@ Example Redis payload:
 ```json
 {
   "type": "rank_sync",
+  "serverId": "smp",
   "minecraftUuid": "00000000-0000-0000-0009-01fd1be232f4",
   "minecraftName": "KhunLeon",
   "discordId": "123456789012345678",

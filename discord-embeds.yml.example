@@ -1,0 +1,84 @@
+$schema: "./discord-embeds.schema.json"
+
+brand:
+  color: "#5865F2"
+  footerText: "minedream Discord Sync"
+  footerIconUrl: ""
+
+setup:
+  embed:
+    title: "Link your Minecraft account"
+    description: |
+      Press the button below and enter the code you received from `/sync` in game.
+
+      **How to link**
+      1. Run `/sync` in the Minecraft server.
+      2. Copy the 5-character code.
+      3. Press the button below.
+      4. Paste the code in the form.
+    color: "#5865F2"
+    thumbnail: "https://mineskin.eu/helm/Steve/100.png"
+    image: ""
+    timestamp: false
+    footer:
+      text: "minedream Discord Sync"
+      iconUrl: ""
+    fields:
+      - name: "Need help?"
+        value: "Ask staff if your code does not work."
+        inline: false
+  button:
+    label: "Link account"
+    emoji: "🔗"
+    style: "primary"
+  modal:
+    title: "Enter sync code"
+    inputLabel: "Sync code from /sync"
+    inputPlaceholder: "Example: A7X9Q"
+    minLength: 5
+    maxLength: 5
+
+success:
+  embed:
+    title: "Account linked successfully"
+    description: "Minecraft account `{minecraftName}` is now linked to {discordMention}."
+    color: "#57F287"
+    thumbnail: "{minecraftHeadUrl}"
+    timestamp: true
+    fields:
+      - name: "Minecraft"
+        value: "`{minecraftName}`"
+        inline: true
+      - name: "Discord"
+        value: "{discordMention}"
+        inline: true
+
+whois:
+  syncedColor: "#57F287"
+  unsyncedColor: "#ED4245"
+  embed:
+    title: "Sync information"
+    thumbnail: "{minecraftHeadUrl}"
+    footer:
+      text: "ID: {id}"
+    timestamp: true
+  fields:
+    - name: "Minecraft"
+      value: "`{minecraftName}`\n`{minecraftUuid}`"
+      inline: true
+    - name: "Discord"
+      value: "{discordMention}"
+      inline: true
+    - name: "Status"
+      value: "{syncStatus}"
+      inline: true
+    - name: "Sync date"
+      value: "{syncDate}"
+      inline: true
+
+messages:
+  invalidCode: "Invalid or expired sync code. Please run `/sync` in game again."
+  alreadySynced: "This account is already synced."
+  genericError: "Something went wrong. Please try again."
+  whoisMissingInput: "Please provide either a Discord user or Minecraft name."
+  whoisNotFound: "No sync data was found for this player."
