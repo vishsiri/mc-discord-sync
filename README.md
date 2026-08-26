@@ -88,20 +88,22 @@ another player and has a 60-second successful-change cooldown.
 Administrators with `Manage Server` can additionally run `/passwordreset` and
 provide exactly one option:
 
-- `player`: a synced Minecraft name or UUID
+- `player`: a Minecraft name or UUID registered in LibreLoginNext; Discord Sync
+  is not required
 - `discord`: a Discord user whose Minecraft account is synced
 
 The admin command stores the unresolved target in a five-minute one-time token,
-opens the modal immediately, and resolves the target only after modal submit.
-Both self-service and admin commands therefore avoid waiting on MariaDB during
-Discord's initial interaction response window.
+shows an ephemeral target summary and a confirmation button, then opens the
+modal only after the same administrator confirms. A `player` target is resolved
+directly by LibreLoginNext; only a `discord` target queries the Sync database.
+Both self-service and admin commands acknowledge Discord before database or
+proxy work, avoiding the initial interaction timeout.
 
-The bot resolves the existing sync record and opens an ephemeral modal for the
-new password and confirmation. It then sends a signed request to
-`viLibreLoginAddon` on the Velocity proxy. The addon hashes the new password
-with LibreLoginNext's configured crypto provider and changes only the password;
-it does not unregister the account or clear TOTP, premium, email, IP, or sync
-data.
+The modal collects the new password and confirmation, then the bot sends a
+signed request to `viLibreLoginAddon` on the Velocity proxy. The addon resolves
+direct `player` targets against LibreLoginNext, hashes the new password with its
+configured crypto provider, and changes only the password; it does not
+unregister the account or clear TOTP, premium, email, IP, or sync data.
 
 Required environment variables:
 

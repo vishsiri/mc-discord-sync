@@ -64,16 +64,21 @@ describe('PasswordResetService', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('rejects records that are not actively synced', async () => {
+  it('resets a Minecraft player directly without requiring a sync record', async () => {
+    const findByMinecraftName = jest.fn();
     const syncService = {
-      findByMinecraftName: jest
-        .fn()
-        .mockResolvedValue({ ...linkedRecord, isSynced: false }),
+      findByMinecraftName,
     } as unknown as SyncService;
+    const changePassword = jest.fn().mockResolvedValue({
+      requestId: 'request-id',
+      minecraftUuid: linkedRecord.minecraftUuid,
+      minecraftName: linkedRecord.minecraftName,
+      status: 'PASSWORD_CHANGED',
+    });
     const service = new PasswordResetService(
       syncService,
       new PendingPasswordResetStore(),
-      {} as PasswordResetGateway,
+      { changePassword } as unknown as PasswordResetGateway,
     );
 
     const pending = service.beginAdmin('999999999999999999', {
@@ -87,7 +92,13 @@ describe('PasswordResetService', () => {
         'new-password',
         true,
       ),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    ).resolves.toMatchObject({ status: 'PASSWORD_CHANGED' });
+    expect(findByMinecraftName).not.toHaveBeenCalled();
+    expect(changePassword).toHaveBeenCalledWith(
+      '999999999999999999',
+      { minecraftName: 'Steve' },
+      'new-password',
+    );
   });
 
   it('lets a synced Discord user change only their own password', async () => {

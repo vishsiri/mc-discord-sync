@@ -91,7 +91,9 @@ export class PasswordResetGateway {
     }
     if (
       payload.requestId !== requestId ||
-      payload.minecraftUuid !== identity.minecraftUuid ||
+      typeof payload.minecraftUuid !== 'string' ||
+      (identity.minecraftUuid !== undefined &&
+        payload.minecraftUuid !== identity.minecraftUuid) ||
       payload.status !== 'PASSWORD_CHANGED' ||
       typeof payload.minecraftName !== 'string'
     ) {

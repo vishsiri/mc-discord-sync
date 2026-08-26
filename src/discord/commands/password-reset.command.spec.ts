@@ -83,7 +83,7 @@ describe('PasswordResetCommand', () => {
     expect(showModal).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the admin modal from an unresolved target immediately', async () => {
+  it('shows an admin confirmation button before opening the modal', async () => {
     const beginAdmin = jest.fn().mockReturnValue({
       token: 'admin-token',
       actorDiscordId: '999999999999999999',
@@ -94,11 +94,22 @@ describe('PasswordResetCommand', () => {
       beginAdmin,
       completeAdmin: jest.fn(),
       completeSelf: jest.fn(),
+      prepareAdmin: jest.fn(),
     } as unknown as PasswordResetService;
-    const showModal = jest.fn().mockResolvedValue(undefined);
+    const replies: Array<{
+      content: string;
+      components: unknown[];
+      ephemeral: boolean;
+    }> = [];
+    const reply = jest.fn(
+      (payload: (typeof replies)[number]): Promise<void> => {
+        replies.push(payload);
+        return Promise.resolve();
+      },
+    );
     const interaction = {
       user: { id: '999999999999999999' },
-      showModal,
+      reply,
     };
     const command = new PasswordResetCommand(passwordResetService);
 
@@ -111,6 +122,41 @@ describe('PasswordResetCommand', () => {
       kind: 'MINECRAFT',
       minecraft: 'Steve',
     });
+    expect(reply).toHaveBeenCalledTimes(1);
+    const payload = replies[0];
+    expect(payload.content).toContain('Steve');
+    expect(payload.components).toHaveLength(1);
+    expect(payload.ephemeral).toBe(true);
+  });
+
+  it('opens the admin modal only after the owner confirms with Manage Server', async () => {
+    const prepareAdmin = jest.fn().mockReturnValue({
+      token: 'admin-token',
+      actorDiscordId: '999999999999999999',
+      target: { kind: 'MINECRAFT', minecraft: 'Steve' },
+      expiresAt: Date.now() + 60_000,
+    });
+    const passwordResetService = {
+      prepareAdmin,
+    } as unknown as PasswordResetService;
+    const showModal = jest.fn().mockResolvedValue(undefined);
+    const interaction = {
+      customId: 'admin_password_reset_open/admin-token',
+      user: { id: '999999999999999999' },
+      memberPermissions: { has: jest.fn().mockReturnValue(true) },
+      showModal,
+    };
+    const command = new PasswordResetCommand(passwordResetService);
+
+    await command.onAdminPasswordResetButton([
+      interaction,
+    ] as unknown as ButtonContext);
+
+    expect(prepareAdmin).toHaveBeenCalledWith(
+      'admin-token',
+      '999999999999999999',
+      true,
+    );
     expect(showModal).toHaveBeenCalledTimes(1);
   });
 });

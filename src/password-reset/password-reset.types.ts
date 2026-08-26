@@ -1,8 +1,7 @@
-export interface PasswordResetIdentity {
-  minecraftUuid: string;
-  minecraftName: string;
-  discordId: string;
-}
+export type PasswordResetIdentity = (
+  | { minecraftUuid: string; minecraftName?: string }
+  | { minecraftUuid?: string; minecraftName: string }
+) & { discordId?: string };
 
 export type PasswordResetAdminTarget =
   | { kind: 'DISCORD'; discordId: string }

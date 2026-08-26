@@ -36,6 +36,12 @@ export class PendingPasswordResetStore {
     return pending;
   }
 
+  find(token: string, actorDiscordId: string): PendingPasswordReset | null {
+    this.removeExpired();
+    const pending = this.entries.get(token);
+    return pending?.actorDiscordId === actorDiscordId ? pending : null;
+  }
+
   private removeExpired(): void {
     const now = Date.now();
     for (const [token, pending] of this.entries) {

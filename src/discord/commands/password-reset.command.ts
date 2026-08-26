@@ -25,7 +25,7 @@ import { PasswordResetService } from '../../password-reset/password-reset.servic
 class PasswordResetOptions {
   @StringOption({
     name: 'player',
-    description: 'ชื่อหรือ UUID ของผู้เล่น Minecraft ที่ Sync แล้ว',
+    description: 'ชื่อหรือ UUID ของผู้เล่นใน LibreLoginNext',
     required: false,
   })
   player: string | null;
@@ -81,7 +81,7 @@ export class PasswordResetCommand {
 
   @SlashCommand({
     name: 'passwordreset',
-    description: 'เปลี่ยนรหัสผ่าน LibreLoginNext ให้ผู้เล่นที่ Sync บัญชีแล้ว',
+    description: 'เปลี่ยนรหัสผ่าน LibreLoginNext ให้ผู้เล่น',
     defaultMemberPermissions: ['ManageGuild'],
   })
   async onPasswordReset(
@@ -103,13 +103,56 @@ export class PasswordResetCommand {
           ? { kind: 'DISCORD', discordId: discord.id }
           : { kind: 'MINECRAFT', minecraft: player! },
       );
-      await interaction.showModal(this.createPasswordModal(pending.token));
+      const targetLabel = discord
+        ? `Discord <@${discord.id}> (ต้องมีบัญชีที่ Sync)`
+        : `Minecraft player \`${player}\``;
+      const button = new ButtonBuilder()
+        .setCustomId(`admin_password_reset_open/${pending.token}`)
+        .setLabel('ยืนยันและสร้างรหัสผ่านใหม่')
+        .setStyle(ButtonStyle.Danger);
+      const row = new ActionRowBuilder<ButtonBuilder>().addComponents(button);
+      await interaction.reply({
+        content: `กำลังจะเปลี่ยนรหัสผ่านของ ${targetLabel}\nกรุณาตรวจสอบเป้าหมาย แล้วกดปุ่มด้านล่างเพื่อดำเนินการต่อ`,
+        components: [row],
+        ephemeral: true,
+      });
     } catch (error) {
       await interaction.reply({
         content:
           error instanceof Error
             ? error.message
             : 'ไม่สามารถเตรียมการเปลี่ยนรหัสผ่านได้',
+        ephemeral: true,
+      });
+    }
+  }
+
+  @Button('admin_password_reset_open/:token')
+  async onAdminPasswordResetButton(@Context() [interaction]: ButtonContext) {
+    const token = interaction.customId.slice(
+      'admin_password_reset_open/'.length,
+    );
+    try {
+      const pending = this.passwordResetService.prepareAdmin(
+        token,
+        interaction.user.id,
+        interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ??
+          false,
+      );
+      const modalTarget =
+        pending.target.kind === 'MINECRAFT' &&
+        /^[A-Za-z0-9_]{1,16}$/.test(pending.target.minecraft)
+          ? pending.target.minecraft
+          : undefined;
+      await interaction.showModal(
+        this.createPasswordModal(pending.token, modalTarget),
+      );
+    } catch (error) {
+      await interaction.reply({
+        content:
+          error instanceof Error
+            ? error.message
+            : 'ไม่สามารถเปิดหน้าต่างเปลี่ยนรหัสผ่านได้',
         ephemeral: true,
       });
     }
@@ -200,6 +243,10 @@ export class PasswordResetCommand {
           return 'ผู้เล่นต้องออกจากเครือข่ายก่อน จึงจะเปลี่ยนรหัสผ่านได้';
         case 'PLAYER_NOT_REGISTERED':
           return 'ผู้เล่นนี้ยังไม่มีรหัสผ่านใน LibreLoginNext';
+        case 'PLAYER_NOT_FOUND':
+          return 'ไม่พบบัญชีผู้เล่นนี้ใน LibreLoginNext';
+        case 'IDENTITY_MISMATCH':
+          return 'ข้อมูล UUID และชื่อผู้เล่นไม่ตรงกับบัญชีเดียวกัน';
         case 'FORBIDDEN_PASSWORD':
         case 'PASSWORD_TOO_LONG':
           return 'รหัสผ่านนี้ไม่ผ่าน policy ของ LibreLoginNext กรุณาใช้รหัสอื่น';

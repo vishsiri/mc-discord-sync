@@ -59,4 +59,46 @@ describe('PasswordResetGateway', () => {
     expect(headers['x-vi-signature']).toBe(expected);
     expect(body).toContain('"newPassword":"new-password"');
   });
+
+  it('accepts a canonical UUID when the admin targets a player by name only', async () => {
+    const secret = '0123456789abcdef0123456789abcdef';
+    let sentBody = '';
+    global.fetch = jest.fn((_url, init) => {
+      sentBody = init!.body as string;
+      const request = JSON.parse(sentBody) as { requestId: string };
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            requestId: request.requestId,
+            minecraftUuid: '00000000-0000-4000-8000-000000000001',
+            minecraftName: 'Steve',
+            status: 'PASSWORD_CHANGED',
+          }),
+      } as Response);
+    });
+    const gateway = new PasswordResetGateway(
+      new ConfigService({
+        LIBRELOGIN_RESET_URL: 'http://127.0.0.1:8765/v1/password-resets',
+        LIBRELOGIN_RESET_SECRET: secret,
+      }),
+    );
+
+    await expect(
+      gateway.changePassword(
+        '999999999999999999',
+        { minecraftName: 'Steve' },
+        'new-password',
+      ),
+    ).resolves.toMatchObject({
+      minecraftUuid: '00000000-0000-4000-8000-000000000001',
+      minecraftName: 'Steve',
+    });
+    expect(JSON.parse(sentBody)).toMatchObject({
+      actorDiscordId: '999999999999999999',
+      minecraftName: 'Steve',
+    });
+    expect(JSON.parse(sentBody)).not.toHaveProperty('minecraftUuid');
+  });
 });
