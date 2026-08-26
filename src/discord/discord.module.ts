@@ -3,10 +3,12 @@ import { ConfigService } from '@nestjs/config';
 import { NecordModule } from 'necord';
 import { IntentsBitField } from 'discord.js';
 import { SyncModule } from '../sync/sync.module';
+import { PasswordResetModule } from '../password-reset/password-reset.module';
 import { EmbedConfigCommand } from './commands/embed-config.command';
 import { SetupSyncCommand } from './commands/setup-sync.command';
 import { UnsyncCommand } from './commands/unsync.command';
 import { WhoisCommand } from './commands/whois.command';
+import { PasswordResetCommand } from './commands/password-reset.command';
 import { DiscordEmbedConfigService } from './discord-embed-config.service';
 import { DiscordRankSyncService } from './discord-rank-sync.service';
 import { DiscordUnsyncService } from './discord-unsync.service';
@@ -29,12 +31,14 @@ import { MemberLeaveEvent } from './events/member-leave.event';
       }),
     }),
     SyncModule,
+    PasswordResetModule,
   ],
   providers: [
     EmbedConfigCommand,
     SetupSyncCommand,
     UnsyncCommand,
     WhoisCommand,
+    PasswordResetCommand,
     MemberLeaveEvent,
     MemberBoostEvent,
     DiscordEmbedConfigService,

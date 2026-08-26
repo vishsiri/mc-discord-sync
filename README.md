@@ -75,6 +75,35 @@ Minecraft plugins use the authenticated endpoint:
 DELETE /api/sync/admin/unlink/:minecraftNameOrUuid
 ```
 
+## Discord Password Change
+
+Administrators with `Manage Server` can run `/passwordreset` and provide
+exactly one option:
+
+- `player`: a synced Minecraft name or UUID
+- `discord`: a Discord user whose Minecraft account is synced
+
+The bot resolves the existing sync record and opens an ephemeral modal for the
+new password and confirmation. It then sends a signed request to
+`viLibreLoginAddon` on the Velocity proxy. The addon hashes the new password
+with LibreLoginNext's configured crypto provider and changes only the password;
+it does not unregister the account or clear TOTP, premium, email, IP, or sync
+data.
+
+Required environment variables:
+
+```dotenv
+LIBRELOGIN_RESET_URL=http://127.0.0.1:8765/v1/password-resets
+LIBRELOGIN_RESET_SECRET=the_same_32_or_more_character_secret_as_the_addon
+LIBRELOGIN_RESET_TIMEOUT_MS=10000
+```
+
+Keep the endpoint on loopback/private networking. Requests use HMAC-SHA256,
+timestamp validation, a one-time nonce, a one-time Discord modal token, and an
+append-only addon audit log that never contains the plaintext password.
+HMAC does not provide encryption, so use HTTPS or an encrypted private tunnel
+when the bot and Velocity run on different hosts.
+
 ## Discord Embed UI Configuration
 
 The bot can load `/setupsync`, sync success, `/whois`, button, modal, and error message text from a YAML file.
