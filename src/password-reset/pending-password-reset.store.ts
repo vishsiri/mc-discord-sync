@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type {
-  PasswordResetIdentity,
+  PasswordResetAdminTarget,
   PendingPasswordReset,
 } from './password-reset.types';
 
@@ -12,14 +12,14 @@ export class PendingPasswordResetStore {
 
   create(
     actorDiscordId: string,
-    identity: PasswordResetIdentity,
+    target: PasswordResetAdminTarget,
   ): PendingPasswordReset {
     this.removeExpired();
     const token = randomBytes(18).toString('base64url');
     const pending: PendingPasswordReset = {
       token,
       actorDiscordId,
-      identity,
+      target,
       expiresAt: Date.now() + this.ttlMs,
     };
     this.entries.set(token, pending);

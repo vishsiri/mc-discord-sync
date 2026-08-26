@@ -4,10 +4,14 @@ export interface PasswordResetIdentity {
   discordId: string;
 }
 
+export type PasswordResetAdminTarget =
+  | { kind: 'DISCORD'; discordId: string }
+  | { kind: 'MINECRAFT'; minecraft: string };
+
 export interface PendingPasswordReset {
   token: string;
   actorDiscordId: string;
-  identity: PasswordResetIdentity;
+  target: PasswordResetAdminTarget;
   expiresAt: number;
 }
 

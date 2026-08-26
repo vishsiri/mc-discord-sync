@@ -8,7 +8,11 @@ import {
 import { SyncService } from '../sync/sync.service';
 import { PasswordResetGateway } from './password-reset.gateway';
 import { PendingPasswordResetStore } from './pending-password-reset.store';
-import type { PasswordResetResponse } from './password-reset.types';
+import type {
+  PasswordResetAdminTarget,
+  PasswordResetIdentity,
+  PasswordResetResponse,
+} from './password-reset.types';
 
 @Injectable()
 export class PasswordResetService {
@@ -21,41 +25,19 @@ export class PasswordResetService {
     private readonly gateway: PasswordResetGateway,
   ) {}
 
-  async beginAdmin(
-    actorDiscordId: string,
-    target: { discordId?: string; minecraft?: string },
-  ) {
-    const record = target.discordId
-      ? await this.syncService.findByDiscordId(target.discordId)
-      : await this.findByMinecraftIdentifier(target.minecraft!);
+  beginAdmin(actorDiscordId: string, target: PasswordResetAdminTarget) {
+    return this.pendingStore.create(actorDiscordId, target);
+  }
 
-    if (!record?.isSynced || !record.discordId) {
-      throw new NotFoundException('ไม่พบบัญชี Minecraft ที่ Sync อยู่');
-    }
-
-    return this.pendingStore.create(actorDiscordId, {
-      minecraftUuid: record.minecraftUuid,
-      minecraftName: record.minecraftName,
-      discordId: record.discordId,
-    });
+  async prepareSelf(actorDiscordId: string): Promise<PasswordResetIdentity> {
+    return this.resolveSelfIdentity(actorDiscordId);
   }
 
   async completeSelf(
     actorDiscordId: string,
     newPassword: string,
   ): Promise<PasswordResetResponse> {
-    const record = await this.syncService.findByDiscordId(actorDiscordId);
-    if (!record?.isSynced || record.discordId !== actorDiscordId) {
-      throw new NotFoundException(
-        'Discord ของคุณยังไม่ได้ Sync กับบัญชี Minecraft',
-      );
-    }
-
-    const identity = {
-      minecraftUuid: record.minecraftUuid,
-      minecraftName: record.minecraftName,
-      discordId: record.discordId,
-    };
+    const identity = await this.resolveSelfIdentity(actorDiscordId);
     const startedAt = Date.now();
     const lastChange = this.lastSelfServiceChange.get(actorDiscordId) ?? 0;
     if (startedAt - lastChange < this.selfServiceCooldownMs) {
@@ -80,6 +62,23 @@ export class PasswordResetService {
     }
   }
 
+  private async resolveSelfIdentity(
+    actorDiscordId: string,
+  ): Promise<PasswordResetIdentity> {
+    const record = await this.syncService.findByDiscordId(actorDiscordId);
+    if (!record?.isSynced || record.discordId !== actorDiscordId) {
+      throw new NotFoundException(
+        'Discord ของคุณยังไม่ได้ Sync กับบัญชี Minecraft',
+      );
+    }
+
+    return {
+      minecraftUuid: record.minecraftUuid,
+      minecraftName: record.minecraftName,
+      discordId: record.discordId,
+    };
+  }
+
   async completeAdmin(
     token: string,
     actorDiscordId: string,
@@ -95,11 +94,19 @@ export class PasswordResetService {
         'คุณไม่มีสิทธิ์ Manage Server สำหรับคำสั่งนี้',
       );
     }
-    return this.gateway.changePassword(
-      actorDiscordId,
-      pending.identity,
-      newPassword,
-    );
+    const record =
+      pending.target.kind === 'DISCORD'
+        ? await this.syncService.findByDiscordId(pending.target.discordId)
+        : await this.findByMinecraftIdentifier(pending.target.minecraft);
+    if (!record?.isSynced || !record.discordId) {
+      throw new NotFoundException('ไม่พบบัญชี Minecraft ที่ Sync อยู่');
+    }
+    const identity = {
+      minecraftUuid: record.minecraftUuid,
+      minecraftName: record.minecraftName,
+      discordId: record.discordId,
+    };
+    return this.gateway.changePassword(actorDiscordId, identity, newPassword);
   }
 
   private async findByMinecraftIdentifier(identifier: string) {

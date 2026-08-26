@@ -1,14 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   ModalBuilder,
   PermissionFlagsBits,
   TextInputBuilder,
   TextInputStyle,
   User,
 } from 'discord.js';
-import type { ModalContext, SlashCommandContext } from 'necord';
+import type { ButtonContext, ModalContext, SlashCommandContext } from 'necord';
 import {
+  Button,
   Context,
   Modal,
   Options,
@@ -46,17 +49,34 @@ export class PasswordResetCommand {
     description: 'ตั้งรหัสผ่าน LibreLoginNext ใหม่ผ่านบัญชี Discord ที่ Sync',
   })
   async onSelfPasswordReset(@Context() [interaction]: SlashCommandContext) {
+    await interaction.deferReply({ ephemeral: true });
     try {
-      await interaction.showModal(this.createPasswordModal('self'));
+      const identity = await this.passwordResetService.prepareSelf(
+        interaction.user.id,
+      );
+      const button = new ButtonBuilder()
+        .setCustomId('self_password_reset_open')
+        .setLabel('สร้างรหัสผ่านใหม่')
+        .setStyle(ButtonStyle.Primary);
+      const row = new ActionRowBuilder<ButtonBuilder>().addComponents(button);
+      await interaction.editReply({
+        content: `พบบัญชี Minecraft \`${identity.minecraftName}\` ที่ Sync อยู่ กดปุ่มด้านล่างเพื่อตั้งรหัสผ่านใหม่`,
+        components: [row],
+      });
     } catch (error) {
-      await interaction.reply({
+      await interaction.editReply({
         content:
           error instanceof Error
             ? error.message
             : 'ไม่สามารถเตรียมการเปลี่ยนรหัสผ่านได้',
-        ephemeral: true,
+        components: [],
       });
     }
+  }
+
+  @Button('self_password_reset_open')
+  async onSelfPasswordResetButton(@Context() [interaction]: ButtonContext) {
+    await interaction.showModal(this.createPasswordModal('self'));
   }
 
   @SlashCommand({
@@ -77,13 +97,13 @@ export class PasswordResetCommand {
     }
 
     try {
-      const pending = await this.passwordResetService.beginAdmin(
+      const pending = this.passwordResetService.beginAdmin(
         interaction.user.id,
-        discord ? { discordId: discord.id } : { minecraft: player! },
+        discord
+          ? { kind: 'DISCORD', discordId: discord.id }
+          : { kind: 'MINECRAFT', minecraft: player! },
       );
-      await interaction.showModal(
-        this.createPasswordModal(pending.token, pending.identity.minecraftName),
-      );
+      await interaction.showModal(this.createPasswordModal(pending.token));
     } catch (error) {
       await interaction.reply({
         content:

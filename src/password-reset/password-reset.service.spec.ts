@@ -13,8 +13,9 @@ describe('PasswordResetService', () => {
   };
 
   it('resolves Discord identity and consumes one-time modal token', async () => {
+    const findByDiscordId = jest.fn().mockResolvedValue(linkedRecord);
     const syncService = {
-      findByDiscordId: jest.fn().mockResolvedValue(linkedRecord),
+      findByDiscordId,
     } as unknown as SyncService;
     const changePassword = jest.fn().mockResolvedValue({
       requestId: 'request-id',
@@ -31,9 +32,11 @@ describe('PasswordResetService', () => {
       gateway,
     );
 
-    const pending = await service.beginAdmin('999999999999999999', {
+    const pending = service.beginAdmin('999999999999999999', {
+      kind: 'DISCORD',
       discordId: linkedRecord.discordId,
     });
+    expect(findByDiscordId).not.toHaveBeenCalled();
     const result = await service.completeAdmin(
       pending.token,
       '999999999999999999',
@@ -44,7 +47,11 @@ describe('PasswordResetService', () => {
     expect(result.status).toBe('PASSWORD_CHANGED');
     expect(changePassword).toHaveBeenCalledWith(
       '999999999999999999',
-      pending.identity,
+      {
+        minecraftUuid: linkedRecord.minecraftUuid,
+        minecraftName: linkedRecord.minecraftName,
+        discordId: linkedRecord.discordId,
+      },
       'new-password',
     );
     await expect(
@@ -69,8 +76,17 @@ describe('PasswordResetService', () => {
       {} as PasswordResetGateway,
     );
 
+    const pending = service.beginAdmin('999999999999999999', {
+      kind: 'MINECRAFT',
+      minecraft: 'Steve',
+    });
     await expect(
-      service.beginAdmin('999999999999999999', { minecraft: 'Steve' }),
+      service.completeAdmin(
+        pending.token,
+        '999999999999999999',
+        'new-password',
+        true,
+      ),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
@@ -90,6 +106,11 @@ describe('PasswordResetService', () => {
       { changePassword } as unknown as PasswordResetGateway,
     );
 
+    await expect(service.prepareSelf(linkedRecord.discordId)).resolves.toEqual({
+      minecraftUuid: linkedRecord.minecraftUuid,
+      minecraftName: linkedRecord.minecraftName,
+      discordId: linkedRecord.discordId,
+    });
     const result = await service.completeSelf(
       linkedRecord.discordId,
       'new-password',
@@ -112,9 +133,25 @@ describe('PasswordResetService', () => {
     expect(changePassword).toHaveBeenCalledTimes(1);
   });
 
-  it('rechecks Manage Server permission for admin modal submission', async () => {
+  it('rejects self-service preflight when Discord is not synced', async () => {
     const syncService = {
-      findByDiscordId: jest.fn().mockResolvedValue(linkedRecord),
+      findByDiscordId: jest.fn().mockResolvedValue(null),
+    } as unknown as SyncService;
+    const service = new PasswordResetService(
+      syncService,
+      new PendingPasswordResetStore(),
+      {} as PasswordResetGateway,
+    );
+
+    await expect(
+      service.prepareSelf('123456789012345678'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('rechecks Manage Server permission for admin modal submission', async () => {
+    const findByDiscordId = jest.fn().mockResolvedValue(linkedRecord);
+    const syncService = {
+      findByDiscordId,
     } as unknown as SyncService;
     const changePassword = jest.fn();
     const service = new PasswordResetService(
@@ -123,7 +160,8 @@ describe('PasswordResetService', () => {
       { changePassword } as unknown as PasswordResetGateway,
     );
 
-    const pending = await service.beginAdmin('999999999999999999', {
+    const pending = service.beginAdmin('999999999999999999', {
+      kind: 'DISCORD',
       discordId: linkedRecord.discordId,
     });
 
@@ -135,6 +173,7 @@ describe('PasswordResetService', () => {
         false,
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(findByDiscordId).not.toHaveBeenCalled();
     expect(changePassword).not.toHaveBeenCalled();
   });
 });

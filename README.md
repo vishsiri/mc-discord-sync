@@ -77,18 +77,24 @@ DELETE /api/sync/admin/unlink/:minecraftNameOrUuid
 
 ## Discord Password Change
 
-Synced users can run `/resetpassword` with no arguments. The bot opens the
-password modal immediately, then defers the modal response and resolves the
-Minecraft account from the submitting user's own Discord ID. This avoids the
-Discord interaction timeout when MariaDB is slow or reconnecting. The
-self-service flow cannot select another player and has a 60-second
-successful-change cooldown.
+Users can run `/resetpassword` with no arguments. The bot immediately defers an
+ephemeral response and resolves Minecraft from the command user's own Discord
+ID. Unsynced users receive an error without a modal. Synced users receive a
+“สร้างรหัสผ่านใหม่” button, and that button opens the password modal
+immediately. This avoids the Discord interaction timeout while ensuring the
+modal is offered only to synced accounts. The self-service flow cannot select
+another player and has a 60-second successful-change cooldown.
 
 Administrators with `Manage Server` can additionally run `/passwordreset` and
 provide exactly one option:
 
 - `player`: a synced Minecraft name or UUID
 - `discord`: a Discord user whose Minecraft account is synced
+
+The admin command stores the unresolved target in a five-minute one-time token,
+opens the modal immediately, and resolves the target only after modal submit.
+Both self-service and admin commands therefore avoid waiting on MariaDB during
+Discord's initial interaction response window.
 
 The bot resolves the existing sync record and opens an ephemeral modal for the
 new password and confirmation. It then sends a signed request to
