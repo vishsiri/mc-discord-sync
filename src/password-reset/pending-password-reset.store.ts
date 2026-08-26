@@ -13,7 +13,6 @@ export class PendingPasswordResetStore {
   create(
     actorDiscordId: string,
     identity: PasswordResetIdentity,
-    scope: PendingPasswordReset['scope'],
   ): PendingPasswordReset {
     this.removeExpired();
     const token = randomBytes(18).toString('base64url');
@@ -21,7 +20,6 @@ export class PendingPasswordResetStore {
       token,
       actorDiscordId,
       identity,
-      scope,
       expiresAt: Date.now() + this.ttlMs,
     };
     this.entries.set(token, pending);

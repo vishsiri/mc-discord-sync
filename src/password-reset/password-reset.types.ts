@@ -8,7 +8,6 @@ export interface PendingPasswordReset {
   token: string;
   actorDiscordId: string;
   identity: PasswordResetIdentity;
-  scope: 'SELF' | 'ADMIN';
   expiresAt: number;
 }
 

@@ -34,7 +34,7 @@ describe('PasswordResetService', () => {
     const pending = await service.beginAdmin('999999999999999999', {
       discordId: linkedRecord.discordId,
     });
-    const result = await service.complete(
+    const result = await service.completeAdmin(
       pending.token,
       '999999999999999999',
       'new-password',
@@ -48,7 +48,7 @@ describe('PasswordResetService', () => {
       'new-password',
     );
     await expect(
-      service.complete(
+      service.completeAdmin(
         pending.token,
         '999999999999999999',
         'new-password',
@@ -90,30 +90,24 @@ describe('PasswordResetService', () => {
       { changePassword } as unknown as PasswordResetGateway,
     );
 
-    const pending = await service.beginSelf(linkedRecord.discordId);
-    const result = await service.complete(
-      pending.token,
+    const result = await service.completeSelf(
       linkedRecord.discordId,
       'new-password',
-      false,
     );
 
-    expect(pending.scope).toBe('SELF');
     expect(result.status).toBe('PASSWORD_CHANGED');
     expect(changePassword).toHaveBeenCalledWith(
       linkedRecord.discordId,
-      pending.identity,
+      {
+        minecraftUuid: linkedRecord.minecraftUuid,
+        minecraftName: linkedRecord.minecraftName,
+        discordId: linkedRecord.discordId,
+      },
       'new-password',
     );
 
-    const secondPending = await service.beginSelf(linkedRecord.discordId);
     await expect(
-      service.complete(
-        secondPending.token,
-        linkedRecord.discordId,
-        'another-password',
-        false,
-      ),
+      service.completeSelf(linkedRecord.discordId, 'another-password'),
     ).rejects.toMatchObject({ status: 429 });
     expect(changePassword).toHaveBeenCalledTimes(1);
   });
@@ -134,7 +128,7 @@ describe('PasswordResetService', () => {
     });
 
     await expect(
-      service.complete(
+      service.completeAdmin(
         pending.token,
         '999999999999999999',
         'new-password',

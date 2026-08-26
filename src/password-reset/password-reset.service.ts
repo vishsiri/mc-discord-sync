@@ -33,18 +33,17 @@ export class PasswordResetService {
       throw new NotFoundException('ไม่พบบัญชี Minecraft ที่ Sync อยู่');
     }
 
-    return this.pendingStore.create(
-      actorDiscordId,
-      {
-        minecraftUuid: record.minecraftUuid,
-        minecraftName: record.minecraftName,
-        discordId: record.discordId,
-      },
-      'ADMIN',
-    );
+    return this.pendingStore.create(actorDiscordId, {
+      minecraftUuid: record.minecraftUuid,
+      minecraftName: record.minecraftName,
+      discordId: record.discordId,
+    });
   }
 
-  async beginSelf(actorDiscordId: string) {
+  async completeSelf(
+    actorDiscordId: string,
+    newPassword: string,
+  ): Promise<PasswordResetResponse> {
     const record = await this.syncService.findByDiscordId(actorDiscordId);
     if (!record?.isSynced || record.discordId !== actorDiscordId) {
       throw new NotFoundException(
@@ -52,18 +51,36 @@ export class PasswordResetService {
       );
     }
 
-    return this.pendingStore.create(
-      actorDiscordId,
-      {
-        minecraftUuid: record.minecraftUuid,
-        minecraftName: record.minecraftName,
-        discordId: record.discordId,
-      },
-      'SELF',
-    );
+    const identity = {
+      minecraftUuid: record.minecraftUuid,
+      minecraftName: record.minecraftName,
+      discordId: record.discordId,
+    };
+    const startedAt = Date.now();
+    const lastChange = this.lastSelfServiceChange.get(actorDiscordId) ?? 0;
+    if (startedAt - lastChange < this.selfServiceCooldownMs) {
+      throw new HttpException(
+        'กรุณารอ 60 วินาทีก่อนเปลี่ยนรหัสผ่านอีกครั้ง',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    this.lastSelfServiceChange.set(actorDiscordId, startedAt);
+
+    try {
+      return await this.gateway.changePassword(
+        actorDiscordId,
+        identity,
+        newPassword,
+      );
+    } catch (error) {
+      if (this.lastSelfServiceChange.get(actorDiscordId) === startedAt) {
+        this.lastSelfServiceChange.delete(actorDiscordId);
+      }
+      throw error;
+    }
   }
 
-  async complete(
+  async completeAdmin(
     token: string,
     actorDiscordId: string,
     newPassword: string,
@@ -73,45 +90,16 @@ export class PasswordResetService {
     if (!pending) {
       throw new NotFoundException('คำขอนี้หมดอายุหรือถูกใช้งานแล้ว');
     }
-    if (pending.scope === 'ADMIN' && !hasManageGuild) {
+    if (!hasManageGuild) {
       throw new ForbiddenException(
         'คุณไม่มีสิทธิ์ Manage Server สำหรับคำสั่งนี้',
       );
     }
-    if (
-      pending.scope === 'SELF' &&
-      pending.identity.discordId !== actorDiscordId
-    ) {
-      throw new ForbiddenException('คำขอนี้ไม่ใช่ของบัญชี Discord คุณ');
-    }
-
-    const startedAt = Date.now();
-    if (pending.scope === 'SELF') {
-      const lastChange = this.lastSelfServiceChange.get(actorDiscordId) ?? 0;
-      if (startedAt - lastChange < this.selfServiceCooldownMs) {
-        throw new HttpException(
-          'กรุณารอ 60 วินาทีก่อนเปลี่ยนรหัสผ่านอีกครั้ง',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
-      }
-      this.lastSelfServiceChange.set(actorDiscordId, startedAt);
-    }
-
-    try {
-      return await this.gateway.changePassword(
-        actorDiscordId,
-        pending.identity,
-        newPassword,
-      );
-    } catch (error) {
-      if (
-        pending.scope === 'SELF' &&
-        this.lastSelfServiceChange.get(actorDiscordId) === startedAt
-      ) {
-        this.lastSelfServiceChange.delete(actorDiscordId);
-      }
-      throw error;
-    }
+    return this.gateway.changePassword(
+      actorDiscordId,
+      pending.identity,
+      newPassword,
+    );
   }
 
   private async findByMinecraftIdentifier(identifier: string) {

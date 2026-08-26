@@ -18,7 +18,6 @@ import {
 } from 'necord';
 import { PasswordResetGatewayError } from '../../password-reset/password-reset.gateway';
 import { PasswordResetService } from '../../password-reset/password-reset.service';
-import type { PendingPasswordReset } from '../../password-reset/password-reset.types';
 
 class PasswordResetOptions {
   @StringOption({
@@ -48,10 +47,7 @@ export class PasswordResetCommand {
   })
   async onSelfPasswordReset(@Context() [interaction]: SlashCommandContext) {
     try {
-      const pending = await this.passwordResetService.beginSelf(
-        interaction.user.id,
-      );
-      await interaction.showModal(this.createPasswordModal(pending));
+      await interaction.showModal(this.createPasswordModal('self'));
     } catch (error) {
       await interaction.reply({
         content:
@@ -85,7 +81,9 @@ export class PasswordResetCommand {
         interaction.user.id,
         discord ? { discordId: discord.id } : { minecraft: player! },
       );
-      await interaction.showModal(this.createPasswordModal(pending));
+      await interaction.showModal(
+        this.createPasswordModal(pending.token, pending.identity.minecraftName),
+      );
     } catch (error) {
       await interaction.reply({
         content:
@@ -113,13 +111,20 @@ export class PasswordResetCommand {
     await interaction.deferReply({ ephemeral: true });
     const token = interaction.customId.slice('password_reset/'.length);
     try {
-      const result = await this.passwordResetService.complete(
-        token,
-        interaction.user.id,
-        newPassword,
-        interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ??
-          false,
-      );
+      const result =
+        token === 'self'
+          ? await this.passwordResetService.completeSelf(
+              interaction.user.id,
+              newPassword,
+            )
+          : await this.passwordResetService.completeAdmin(
+              token,
+              interaction.user.id,
+              newPassword,
+              interaction.memberPermissions?.has(
+                PermissionFlagsBits.ManageGuild,
+              ) ?? false,
+            );
       await interaction.editReply({
         content: `เปลี่ยนรหัสผ่านของ \`${result.minecraftName}\` เรียบร้อยแล้ว`,
       });
@@ -135,10 +140,17 @@ export class PasswordResetCommand {
     }
   }
 
-  private createPasswordModal(pending: PendingPasswordReset): ModalBuilder {
+  private createPasswordModal(
+    token: string,
+    minecraftName?: string,
+  ): ModalBuilder {
     const modal = new ModalBuilder()
-      .setCustomId(`password_reset/${pending.token}`)
-      .setTitle(`เปลี่ยนรหัสผ่าน: ${pending.identity.minecraftName}`);
+      .setCustomId(`password_reset/${token}`)
+      .setTitle(
+        minecraftName
+          ? `เปลี่ยนรหัสผ่าน: ${minecraftName}`
+          : 'เปลี่ยนรหัสผ่าน Minecraft',
+      );
     const password = new TextInputBuilder()
       .setCustomId('new_password')
       .setLabel('รหัสผ่านใหม่')
