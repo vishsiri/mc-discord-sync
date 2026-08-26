@@ -52,10 +52,7 @@ export class PasswordResetGateway {
       .update('\n')
       .update(body)
       .digest('hex');
-    const timeoutMs = this.config.get<number>(
-      'LIBRELOGIN_RESET_TIMEOUT_MS',
-      10_000,
-    );
+    const timeoutMs = this.readTimeoutMs();
 
     let response: Response;
     try {
@@ -104,5 +101,21 @@ export class PasswordResetGateway {
       );
     }
     return payload as PasswordResetResponse;
+  }
+
+  private readTimeoutMs(): number {
+    const configured = this.config.get<string | number>(
+      'LIBRELOGIN_RESET_TIMEOUT_MS',
+      10_000,
+    );
+    const timeoutMs = Number(configured);
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) {
+      throw new PasswordResetGatewayError(
+        'INVALID_CONFIGURATION',
+        500,
+        'LIBRELOGIN_RESET_TIMEOUT_MS must be an integer between 1 and 60000',
+      );
+    }
+    return timeoutMs;
   }
 }

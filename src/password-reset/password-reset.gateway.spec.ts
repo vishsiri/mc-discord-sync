@@ -34,6 +34,7 @@ describe('PasswordResetGateway', () => {
       new ConfigService({
         LIBRELOGIN_RESET_URL: 'http://127.0.0.1:8765/v1/password-resets',
         LIBRELOGIN_RESET_SECRET: secret,
+        LIBRELOGIN_RESET_TIMEOUT_MS: '10000',
       }),
     );
 
@@ -58,6 +59,7 @@ describe('PasswordResetGateway', () => {
       .digest('hex');
     expect(headers['x-vi-signature']).toBe(expected);
     expect(body).toContain('"newPassword":"new-password"');
+    expect(captured!.signal).toBeInstanceOf(AbortSignal);
   });
 
   it('accepts a canonical UUID when the admin targets a player by name only', async () => {
