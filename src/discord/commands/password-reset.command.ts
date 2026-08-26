@@ -18,6 +18,7 @@ import {
 } from 'necord';
 import { PasswordResetGatewayError } from '../../password-reset/password-reset.gateway';
 import { PasswordResetService } from '../../password-reset/password-reset.service';
+import type { PendingPasswordReset } from '../../password-reset/password-reset.types';
 
 class PasswordResetOptions {
   @StringOption({
@@ -42,6 +43,27 @@ export class PasswordResetCommand {
   constructor(private readonly passwordResetService: PasswordResetService) {}
 
   @SlashCommand({
+    name: 'resetpassword',
+    description: 'ตั้งรหัสผ่าน LibreLoginNext ใหม่ผ่านบัญชี Discord ที่ Sync',
+  })
+  async onSelfPasswordReset(@Context() [interaction]: SlashCommandContext) {
+    try {
+      const pending = await this.passwordResetService.beginSelf(
+        interaction.user.id,
+      );
+      await interaction.showModal(this.createPasswordModal(pending));
+    } catch (error) {
+      await interaction.reply({
+        content:
+          error instanceof Error
+            ? error.message
+            : 'ไม่สามารถเตรียมการเปลี่ยนรหัสผ่านได้',
+        ephemeral: true,
+      });
+    }
+  }
+
+  @SlashCommand({
     name: 'passwordreset',
     description: 'เปลี่ยนรหัสผ่าน LibreLoginNext ให้ผู้เล่นที่ Sync บัญชีแล้ว',
     defaultMemberPermissions: ['ManageGuild'],
@@ -59,33 +81,11 @@ export class PasswordResetCommand {
     }
 
     try {
-      const pending = await this.passwordResetService.begin(
+      const pending = await this.passwordResetService.beginAdmin(
         interaction.user.id,
         discord ? { discordId: discord.id } : { minecraft: player! },
       );
-      const modal = new ModalBuilder()
-        .setCustomId(`password_reset/${pending.token}`)
-        .setTitle(`เปลี่ยนรหัสผ่าน: ${pending.identity.minecraftName}`);
-      const password = new TextInputBuilder()
-        .setCustomId('new_password')
-        .setLabel('รหัสผ่านใหม่')
-        .setStyle(TextInputStyle.Short)
-        .setMinLength(4)
-        .setMaxLength(128)
-        .setRequired(true);
-      const confirmation = new TextInputBuilder()
-        .setCustomId('confirm_password')
-        .setLabel('ยืนยันรหัสผ่านใหม่')
-        .setStyle(TextInputStyle.Short)
-        .setMinLength(4)
-        .setMaxLength(128)
-        .setRequired(true);
-
-      modal.addComponents(
-        new ActionRowBuilder<TextInputBuilder>().addComponents(password),
-        new ActionRowBuilder<TextInputBuilder>().addComponents(confirmation),
-      );
-      await interaction.showModal(modal);
+      await interaction.showModal(this.createPasswordModal(pending));
     } catch (error) {
       await interaction.reply({
         content:
@@ -99,14 +99,6 @@ export class PasswordResetCommand {
 
   @Modal('password_reset/:token')
   async onPasswordResetModal(@Context() [interaction]: ModalContext) {
-    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-      await interaction.reply({
-        content: 'คุณไม่มีสิทธิ์ Manage Server สำหรับคำสั่งนี้',
-        ephemeral: true,
-      });
-      return;
-    }
-
     const newPassword = interaction.fields.getTextInputValue('new_password');
     const confirmation =
       interaction.fields.getTextInputValue('confirm_password');
@@ -125,20 +117,48 @@ export class PasswordResetCommand {
         token,
         interaction.user.id,
         newPassword,
+        interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ??
+          false,
       );
       await interaction.editReply({
         content: `เปลี่ยนรหัสผ่านของ \`${result.minecraftName}\` เรียบร้อยแล้ว`,
       });
       this.logger.log(
-        `Admin ${interaction.user.id} changed password for ${result.minecraftName} (${result.minecraftUuid}); request=${result.requestId}`,
+        `Discord user ${interaction.user.id} changed password for ${result.minecraftName} (${result.minecraftUuid}); request=${result.requestId}`,
       );
     } catch (error) {
       const message = this.toUserMessage(error);
       this.logger.warn(
-        `Password change failed for admin ${interaction.user.id}: ${error instanceof Error ? error.message : String(error)}`,
+        `Password change failed for Discord user ${interaction.user.id}: ${error instanceof Error ? error.message : String(error)}`,
       );
       await interaction.editReply({ content: message });
     }
+  }
+
+  private createPasswordModal(pending: PendingPasswordReset): ModalBuilder {
+    const modal = new ModalBuilder()
+      .setCustomId(`password_reset/${pending.token}`)
+      .setTitle(`เปลี่ยนรหัสผ่าน: ${pending.identity.minecraftName}`);
+    const password = new TextInputBuilder()
+      .setCustomId('new_password')
+      .setLabel('รหัสผ่านใหม่')
+      .setStyle(TextInputStyle.Short)
+      .setMinLength(4)
+      .setMaxLength(128)
+      .setRequired(true);
+    const confirmation = new TextInputBuilder()
+      .setCustomId('confirm_password')
+      .setLabel('ยืนยันรหัสผ่านใหม่')
+      .setStyle(TextInputStyle.Short)
+      .setMinLength(4)
+      .setMaxLength(128)
+      .setRequired(true);
+
+    modal.addComponents(
+      new ActionRowBuilder<TextInputBuilder>().addComponents(password),
+      new ActionRowBuilder<TextInputBuilder>().addComponents(confirmation),
+    );
+    return modal;
   }
 
   private toUserMessage(error: unknown): string {

@@ -77,8 +77,13 @@ DELETE /api/sync/admin/unlink/:minecraftNameOrUuid
 
 ## Discord Password Change
 
-Administrators with `Manage Server` can run `/passwordreset` and provide
-exactly one option:
+Synced users can run `/resetpassword` with no arguments. The bot resolves the
+Minecraft account from the command user's own Discord ID and opens an ephemeral
+modal to enter and confirm a new password. The self-service flow cannot select
+another player and has a 60-second successful-change cooldown.
+
+Administrators with `Manage Server` can additionally run `/passwordreset` and
+provide exactly one option:
 
 - `player`: a synced Minecraft name or UUID
 - `discord`: a Discord user whose Minecraft account is synced
