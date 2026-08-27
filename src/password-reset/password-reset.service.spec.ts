@@ -64,42 +64,45 @@ describe('PasswordResetService', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('resets a Minecraft player directly without requiring a sync record', async () => {
-    const findByMinecraftName = jest.fn();
-    const syncService = {
-      findByMinecraftName,
-    } as unknown as SyncService;
-    const changePassword = jest.fn().mockResolvedValue({
-      requestId: 'request-id',
-      minecraftUuid: linkedRecord.minecraftUuid,
-      minecraftName: linkedRecord.minecraftName,
-      status: 'PASSWORD_CHANGED',
-    });
-    const service = new PasswordResetService(
-      syncService,
-      new PendingPasswordResetStore(),
-      { changePassword } as unknown as PasswordResetGateway,
-    );
+  it.each(['Steve', '.Bedrock_User'])(
+    'resets Minecraft player %s directly without requiring a sync record',
+    async (minecraftName) => {
+      const findByMinecraftName = jest.fn();
+      const syncService = {
+        findByMinecraftName,
+      } as unknown as SyncService;
+      const changePassword = jest.fn().mockResolvedValue({
+        requestId: 'request-id',
+        minecraftUuid: linkedRecord.minecraftUuid,
+        minecraftName: linkedRecord.minecraftName,
+        status: 'PASSWORD_CHANGED',
+      });
+      const service = new PasswordResetService(
+        syncService,
+        new PendingPasswordResetStore(),
+        { changePassword } as unknown as PasswordResetGateway,
+      );
 
-    const pending = service.beginAdmin('999999999999999999', {
-      kind: 'MINECRAFT',
-      minecraft: 'Steve',
-    });
-    await expect(
-      service.completeAdmin(
-        pending.token,
+      const pending = service.beginAdmin('999999999999999999', {
+        kind: 'MINECRAFT',
+        minecraft: minecraftName,
+      });
+      await expect(
+        service.completeAdmin(
+          pending.token,
+          '999999999999999999',
+          'new-password',
+          true,
+        ),
+      ).resolves.toMatchObject({ status: 'PASSWORD_CHANGED' });
+      expect(findByMinecraftName).not.toHaveBeenCalled();
+      expect(changePassword).toHaveBeenCalledWith(
         '999999999999999999',
+        { minecraftName },
         'new-password',
-        true,
-      ),
-    ).resolves.toMatchObject({ status: 'PASSWORD_CHANGED' });
-    expect(findByMinecraftName).not.toHaveBeenCalled();
-    expect(changePassword).toHaveBeenCalledWith(
-      '999999999999999999',
-      { minecraftName: 'Steve' },
-      'new-password',
-    );
-  });
+      );
+    },
+  );
 
   it('lets a synced Discord user change only their own password', async () => {
     const syncService = {

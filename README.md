@@ -89,7 +89,8 @@ Administrators with `Manage Server` can additionally run `/passwordreset` and
 provide exactly one option:
 
 - `player`: a Minecraft name or UUID registered in LibreLoginNext; Discord Sync
-  is not required
+  is not required. Configured Floodgate names such as `.BedrockUser` are
+  accepted and validated authoritatively by `viLibreLoginAddon`.
 - `discord`: a Discord user whose Minecraft account is synced
 
 The admin command stores the unresolved target in a five-minute one-time token,

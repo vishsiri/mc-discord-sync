@@ -27,7 +27,11 @@ export class PasswordResetService {
   ) {}
 
   beginAdmin(actorDiscordId: string, target: PasswordResetAdminTarget) {
-    return this.pendingStore.create(actorDiscordId, target);
+    const normalizedTarget =
+      target.kind === 'MINECRAFT'
+        ? this.normalizeDirectMinecraftTarget(target.minecraft)
+        : target;
+    return this.pendingStore.create(actorDiscordId, normalizedTarget);
   }
 
   prepareAdmin(token: string, actorDiscordId: string, hasManageGuild: boolean) {
@@ -133,15 +137,24 @@ export class PasswordResetService {
   private createDirectMinecraftIdentity(
     identifier: string,
   ): PasswordResetIdentity {
+    const target = this.normalizeDirectMinecraftTarget(identifier);
+    return this.isMinecraftUuid(target.minecraft)
+      ? { minecraftUuid: target.minecraft }
+      : { minecraftName: target.minecraft };
+  }
+
+  private normalizeDirectMinecraftTarget(
+    identifier: string,
+  ): Extract<PasswordResetAdminTarget, { kind: 'MINECRAFT' }> {
     const normalized = identifier.trim();
     if (this.isMinecraftUuid(normalized)) {
-      return { minecraftUuid: normalized.toLowerCase() };
+      return { kind: 'MINECRAFT', minecraft: normalized.toLowerCase() };
     }
-    if (/^[A-Za-z0-9_]{1,16}$/.test(normalized)) {
-      return { minecraftName: normalized };
+    if (/^[^\p{Cc}\p{Cs}\s`\\/]{1,48}$/u.test(normalized)) {
+      return { kind: 'MINECRAFT', minecraft: normalized };
     }
     throw new BadRequestException(
-      'player ต้องเป็น Minecraft Username หรือ UUID ที่ถูกต้อง',
+      'player ต้องเป็น Java/Floodgate Username หรือ UUID ที่ถูกต้อง',
     );
   }
 

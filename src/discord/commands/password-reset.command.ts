@@ -25,7 +25,7 @@ import { PasswordResetService } from '../../password-reset/password-reset.servic
 class PasswordResetOptions {
   @StringOption({
     name: 'player',
-    description: 'ชื่อหรือ UUID ของผู้เล่นใน LibreLoginNext',
+    description: 'Java/Floodgate Username หรือ UUID ใน LibreLoginNext',
     required: false,
   })
   player: string | null;
@@ -141,7 +141,7 @@ export class PasswordResetCommand {
       );
       const modalTarget =
         pending.target.kind === 'MINECRAFT' &&
-        /^[A-Za-z0-9_]{1,16}$/.test(pending.target.minecraft)
+        pending.target.minecraft.length <= 20
           ? pending.target.minecraft
           : undefined;
       await interaction.showModal(
@@ -247,6 +247,8 @@ export class PasswordResetCommand {
           return 'ไม่พบบัญชีผู้เล่นนี้ใน LibreLoginNext';
         case 'IDENTITY_MISMATCH':
           return 'ข้อมูล UUID และชื่อผู้เล่นไม่ตรงกับบัญชีเดียวกัน';
+        case 'INVALID_MINECRAFT_NAME':
+          return 'ชื่อผู้เล่นไม่ตรงกับรูปแบบ Java หรือ Floodgate prefix ที่ตั้งไว้ใน addon';
         case 'FORBIDDEN_PASSWORD':
         case 'PASSWORD_TOO_LONG':
           return 'รหัสผ่านนี้ไม่ผ่าน policy ของ LibreLoginNext กรุณาใช้รหัสอื่น';
