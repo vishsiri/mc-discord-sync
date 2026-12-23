@@ -1,9 +1,12 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
   Get,
   Headers,
+  HttpCode,
+  HttpStatus,
   Logger,
   Post,
   Param,
@@ -12,6 +15,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { ModuleRef } from '@nestjs/core';
 import { Client, User } from 'discord.js';
+import { DiscordNicknameSyncService } from '../discord/discord-nickname-sync.service';
 import { DiscordRankSyncService } from '../discord/discord-rank-sync.service';
 import { DiscordUnsyncService } from '../discord/discord-unsync.service';
 import { RedisService } from '../redis/redis.service';
@@ -60,6 +64,31 @@ export class SyncController {
       discordId: record?.discordId ?? null,
       ...discordProfile,
     };
+  }
+
+  @Post('nickname')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async syncNicknameOnJoin(
+    @Headers('x-secret-key') secretKey: string,
+    @Body('minecraftUuid') minecraftUuid: unknown,
+    @Body('minecraftName') minecraftName: unknown,
+  ): Promise<void> {
+    this.validateSecretKey(secretKey);
+    if (
+      typeof minecraftUuid !== 'string' ||
+      !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(minecraftUuid) ||
+      typeof minecraftName !== 'string' ||
+      !minecraftName.trim() ||
+      minecraftName.length > 32 ||
+      /\p{Cc}/u.test(minecraftName)
+    ) {
+      throw new BadRequestException('Invalid Minecraft player identity');
+    }
+
+    const nicknameSync = this.moduleRef.get(DiscordNicknameSyncService, {
+      strict: false,
+    });
+    await nicknameSync.syncLinkedPlayer(minecraftUuid, minecraftName.trim());
   }
 
   @Post('rank')

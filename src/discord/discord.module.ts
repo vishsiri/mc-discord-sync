@@ -10,6 +10,7 @@ import { UnsyncCommand } from './commands/unsync.command';
 import { WhoisCommand } from './commands/whois.command';
 import { PasswordResetCommand } from './commands/password-reset.command';
 import { DiscordEmbedConfigService } from './discord-embed-config.service';
+import { DiscordNicknameSyncService } from './discord-nickname-sync.service';
 import { DiscordRankSyncService } from './discord-rank-sync.service';
 import { DiscordUnsyncService } from './discord-unsync.service';
 import { MemberBoostEvent } from './events/member-boost.event';
@@ -42,9 +43,10 @@ import { MemberLeaveEvent } from './events/member-leave.event';
     MemberLeaveEvent,
     MemberBoostEvent,
     DiscordEmbedConfigService,
+    DiscordNicknameSyncService,
     DiscordRankSyncService,
     DiscordUnsyncService,
   ],
-  exports: [DiscordRankSyncService, DiscordUnsyncService],
+  exports: [DiscordNicknameSyncService, DiscordRankSyncService, DiscordUnsyncService],
 })
 export class DiscordModule {}

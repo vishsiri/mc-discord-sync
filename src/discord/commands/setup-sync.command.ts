@@ -14,6 +14,7 @@ import { Button, Context, Modal, SlashCommand } from 'necord';
 import { RedisService } from '../../redis/redis.service';
 import { SyncService } from '../../sync/sync.service';
 import { DiscordEmbedConfigService } from '../discord-embed-config.service';
+import { DiscordNicknameSyncService } from '../discord-nickname-sync.service';
 
 @Injectable()
 export class SetupSyncCommand {
@@ -24,6 +25,7 @@ export class SetupSyncCommand {
     private readonly redisService: RedisService,
     private readonly config: ConfigService,
     private readonly embedConfig: DiscordEmbedConfigService,
+    private readonly nicknameSync: DiscordNicknameSyncService,
   ) {}
 
   @SlashCommand({
@@ -87,7 +89,7 @@ export class SetupSyncCommand {
 
       const member = interaction.member as GuildMember;
       if (member) {
-        await this.applyDiscordActions(member, result.minecraftName);
+        await this.applyDiscordActions(member, result.minecraftUuid, result.minecraftName);
       }
 
       const discordProfilePayload = this.createDiscordProfilePayload(
@@ -130,17 +132,13 @@ export class SetupSyncCommand {
     }
   }
 
-  private async applyDiscordActions(member: GuildMember, minecraftName: string) {
+  private async applyDiscordActions(
+    member: GuildMember,
+    minecraftUuid: string,
+    minecraftName: string,
+  ) {
     const syncedRoleId = this.config.get<string>('DISCORD_SYNCED_ROLE_ID');
     const removeRoleId = this.config.get<string>('DISCORD_REMOVE_ROLE_ID');
-    const enableNicknameSync = this.config.get<string>(
-      'ENABLE_NICKNAME_SYNC',
-      'false',
-    );
-    const nicknameFormat = this.config.get<string>(
-      'NICKNAME_FORMAT',
-      '{ign}',
-    );
 
     try {
       if (syncedRoleId) {
@@ -151,12 +149,7 @@ export class SetupSyncCommand {
         await member.roles.remove(removeRoleId).catch(() => {});
       }
 
-      if (enableNicknameSync === 'true') {
-        const nickname = nicknameFormat.replace('{ign}', minecraftName);
-        await member.setNickname(nickname).catch((err) =>
-          this.logger.warn(`Cannot set nickname: ${err.message}`),
-        );
-      }
+      await this.nicknameSync.syncLinkedPlayer(minecraftUuid, minecraftName, member);
     } catch (err) {
       this.logger.error('Failed to apply Discord actions', err);
     }

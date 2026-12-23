@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Client, GuildMember } from 'discord.js';
 import { RankSyncConfigService } from '../sync/rank-sync-config.service';
+import { DiscordNicknameSyncService } from './discord-nickname-sync.service';
 
 export interface DiscordUnsyncResult {
   memberFound: boolean;
@@ -16,6 +17,7 @@ export class DiscordUnsyncService {
     private readonly client: Client,
     private readonly config: ConfigService,
     private readonly rankSyncConfigService: RankSyncConfigService,
+    private readonly nicknameSync: DiscordNicknameSyncService,
   ) {}
 
   async cleanupLinkedMember(discordId: string): Promise<DiscordUnsyncResult> {
@@ -97,23 +99,14 @@ export class DiscordUnsyncService {
       });
     }
 
-    if (this.shouldResetNickname() && member.nickname !== null) {
-      await member.setNickname(null).catch((error) => {
-        failedActions.push('reset-nickname');
-        this.logger.warn(
-          `Cannot reset nickname for ${member.id}: ${this.getErrorMessage(error)}`,
-        );
-      });
-    }
+    await this.nicknameSync.resetUnlinkedMember(member).catch((error) => {
+      failedActions.push('reset-nickname');
+      this.logger.warn(
+        `Cannot reset nickname for ${member.id}: ${this.getErrorMessage(error)}`,
+      );
+    });
 
     return { memberFound: true, failedActions };
-  }
-
-  private shouldResetNickname(): boolean {
-    return (
-      this.config.get<string>('ENABLE_NICKNAME_SYNC', 'false') === 'true' &&
-      this.config.get<string>('RESET_NICKNAME_ON_UNSYNC', 'true') === 'true'
-    );
   }
 
   private getErrorMessage(error: unknown): string {
